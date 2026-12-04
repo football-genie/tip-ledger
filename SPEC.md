@@ -1,9 +1,10 @@
-# Tip ledger
+# Tip ledger specification
 
-Football Genie seals every published tip before kickoff and keeps every later change, withdrawal and result on
-an append-only record that outside parties timestamp. This document is the specification: with it and the public
-routes, anyone can check the record without trusting us. `verify-tip-ledger.mjs` in this repository implements
-it (Node 20+, no packages).
+Since 3 December 2026 Football Genie seals every tip as it is published, and keeps every later change, withdrawal
+and result on an append-only record that outside parties timestamp; each tip's record shows whether its seal came
+before kickoff. This document is the specification: with it and the public
+routes, anyone can check the record without trusting us. `verify-tip-ledger.mjs` in this repository implements it
+(Node 20+, no packages). The checker here is a copy; the copy Football Genie runs is kept identical.
 
 ## 1. What it proves, and what it does not
 
@@ -25,11 +26,11 @@ stamped checkpoint cannot be changed without breaking it. For the same reason "b
 the stamped time of the checkpoint covering an entry, never by the entry's own `at` (§6).
 
 If the recorder misses tips table writes (stuck longer than the stream's 24 hours, or switched off), the daily
-reconcile appends what is missing as `source: reconcile` entries: sealed late, flagged, and an alarm.
+reconcile  appends what is missing as `source: reconcile` entries: sealed late, flagged, and an alarm.
 
 It does **not** prove that tips were never sent somewhere else, that the odds were available at every bookmaker,
 or anything about the record before the ledger started (that record is frozen as one fingerprint, §7). It is our
-own record, timestamped by others: "sealed with a public timestamp before kickoff", "tamper-evident", not
+own record, timestamped by others: say "sealed with a public timestamp before kickoff" / "tamper-evident", not
 "independently verified".
 
 ## 2. Encoding
@@ -54,11 +55,14 @@ hash = SHA-256(canonical(entry))          // without the served `hash` and `reve
 
 - **Naming the tip.** A tip id is a UUIDv5 of fixture, market, selection and kickoff, so anyone could try the few
   selections of a fixture and find a locked pick by its id. v2 entries therefore name a tip by
-  `tipRef = HMAC-SHA-256(key, "football-genie/tip-ledger/v2/tip-ref\n" + tipId)`, hex, with a key held in
-  AWS KMS that nobody outside can use. The id itself appears only in the revealed record.
+  `tipRef = HMAC-SHA-256(key, "football-genie/tip-ledger/v2/tip-ref\n" + tipId)`, hex, with a KMS key
+  (`alias/tip-ledger-ref-<stage>`) nobody outside can use. The id itself appears only in the revealed record.
   The verifier checks that every reveal under one `tipRef` names the same tip.
-  v1 entries (the ledger's first day, 2026-12-03) carry `tipId`; a tip first recorded under v1 keeps that id in
-  later entries, so one tip never has two names.
+  v1 entries carry `tipId`. The boundary is a seq, not a date: entries before the stage's first entry with `v: 2`
+  are v1 (v1 publishes ran from the start, 2026-12-03 21:28 UTC, to about 2026-12-04 08:47 UTC; on 2026-12-04 the
+  prod ledger had no v2 entry yet, dev's first is seq 52). A tip first recorded under v1 keeps that id in every later
+  entry, of any version, so one tip never has two names. Its id is public once kickoff has passed: before that the
+  summary route answers 404 to it, the by-day route leaves it out and tip payloads give it `ledgerRef: null`.
 
 - `seq` starts at 1 and has no gaps. `prev` is the previous entry's `hash` (64 zeros for seq 1).
 - `at` is when the change happened: the DynamoDB stream's ApproximateCreationDateTime (AWS clock). The stream is
@@ -71,7 +75,7 @@ hash = SHA-256(canonical(entry))          // without the served `hash` and `reve
   - `result`: `winner` changed: `won`, `lost`, `void`, or back to `unsettled`.
   - `snapshot`: the record before the ledger (§7).
 - `source`: `stream` (read off the tips table), `backfill` (tips already published when the ledger started,
-  sealed then) or `reconcile` (a change the stream did not deliver, found by the daily check).
+  sealed then) or `reconcile` (a change the stream did not deliver, found by the daily reconcile that compares the tips table with the ledger).
 
 The ledger reads the published tips table's change stream, so it records what users were actually shown, by
 whatever wrote it: the prediction pipeline's sync, settlement, translation backfills, legacy jobs, or a manual edit.
@@ -135,29 +139,24 @@ id, so a moved match is a new tip and the old one is withdrawn.
 
 ## 7. Start of the ledger
 
-When the ledger started (2026-12-03 21:30:57 UTC) it sealed the tips whose kickoff was still ahead (`publish`,
-`source: backfill`) and wrote one `snapshot` entry (seq 36) for everything older: `count`, `cutoff` and
+`scripts/tip-ledger-seal-existing.ts` runs once per stage: it seals tips whose kickoff is still ahead
+(`publish`, `source: backfill`) and writes one `snapshot` entry for everything older: `count`, `cutoff` and
 `sha256` of a file with one canonical line per tip (sealed fields + `result`; a legacy row without odds as
-`{id, start_date, unsealable: true, item_sha256}`), sorted, newline-terminated. The file is
-`pre-seal-snapshot-2026-12-03.jsonl` in this repository (18,002 lines, sha256
-`a163acafe23e6063769d01e8bc97f3c65102d946f61eeca20b7e313dc7d9954b`): anyone can check that the pre-seal record was
-not changed after the cutoff. That older record was not sealed at publication and is labelled "pre-seal".
+`{id, start_date, unsealable: true, item_sha256}`), sorted, newline-terminated. The file is kept in the stage's
+private exports bucket under `tip-ledger/`; publishing it later lets anyone check that the pre-seal record was not changed after the cutoff.
+That older record was not sealed at publication and must be labelled "pre-seal".
 
-## 8. Why the stream, not the writer
+## 8. What the ledger records
 
-The ledger observes the published tips table rather than trusting any one program that writes to it. That:
+The ledger reads the change stream of the table the published tips are served from, so it records what users
+were actually shown, whatever wrote it: the prediction pipeline, settlement, translations or a manual edit. No
+writer has to opt in, and none can skip it. Tips that were never published are not on it: there is nothing public
+to prove about them.
 
-- covers every writer, including old jobs and manual edits, with one consumer;
-- turns any rewrite of a published tip into a visible ledger entry instead of a silent change;
-- keeps the signing key and the stamps on AWS, separate from the prediction pipeline.
-
-It does not see tips that never reach the published table; those were never shown to anyone, so there is nothing
-public to prove. The prediction pipeline and the older tip jobs also refuse to write a tip at or after kickoff
-(since 2026-12-04).
+Publishing refuses to write a fixture's tips at or after kickoff (since 2026-12-04). Before kickoff a fixture's
+tips may still be replaced, which shows as `withdraw` and new `publish` entries.
 
 ## 9. Routes (public, cached)
-
-Base: `https://api.football-genie.com/o1-typescript-service`
 
 | Route | |
 |---|---|
@@ -165,12 +164,31 @@ Base: `https://api.football-genie.com/o1-typescript-service`
 | `GET /tip-ledger/entries?from=&limit=` | entries (≤ 1000 per page, `next` for the next page) |
 | `GET /tip-ledger/checkpoints?from=&limit=` | checkpoints with TSA replies and `.ots` (≤ 50 per page) |
 | `GET /tip-ledger/tips/{tip}` | one tip by `tipRef` (or by tip id once it may be revealed: before that a tip id answers 404, so ids cannot be probed): entries, covering checkpoints, the chain between, our verdict, `complete` |
+| `GET /tip-ledger/tips/{tip}/summary` | the same tip at a glance, without the chain: status, seal times, hours before kickoff, who stamped it, Bitcoin, changes, result, `revealAt`, and `revealed` (the counting version's pick) once §4 allows; a v1 tip id answers 404 before kickoff |
+| `GET /tip-ledger/fixtures?day=YYYY-MM-DD` | sealed tips by UTC kickoff day (2026-12-03 to today + 3): fixture, kickoff, teams, and each tip's ref and first seal time; never a pick; v1 tips only after kickoff |
+| `GET /tip-ledger/stats` | head, newest stamp, the pre-seal record (snapshot entry), and `check`: the counts of the latest public daily check (its status file), null until there is one |
+
+Tip payloads (`GET /tips/fixture/{id}`, `/tips/{id}`, `/tips/upcoming-tips`, `/tips`, `/daily-top-picks/get-picks`)
+carry `ledgerRef` (the tip's ref; null for a pre-seal or not yet stamped tip, and for a v1 tip before kickoff) and
+`sealedAt` (seal time of the version shown), from the ledger index . The routes above take any origin (CORS
+`*`); entries, checkpoints and the proof route are throttled to 10 requests a second per stage.
 
 ```
-node verify-tip-ledger.mjs --api https://api.football-genie.com/o1-typescript-service --bitcoin
-node verify-tip-ledger.mjs --api https://api.football-genie.com/o1-typescript-service --tip <tipRef>
+node verify-tip-ledger.mjs --api https://<api>/o1-typescript-service --openssl /opt/homebrew/bin/openssl \
+  --freetsa-ca cacert.pem --bitcoin
+node verify-tip-ledger.mjs --api https://<api>/o1-typescript-service --tip <tipRef>
+node verify-tip-ledger.mjs --api https://<api>/o1-typescript-service --public-key keys/tip-ledger-prod.pem \
+  --snapshot pre-seal/tip-ledger-snapshot-prod-<cutoff>.jsonl --bitcoin --json
 ```
+
+`--public-key` pins the signing key (the check fails when the API serves another; without it the API's key is
+trusted). `--snapshot` checks the published pre-seal file against the snapshot entry (SHA-256 and line count).
 
 `--tip` fetches every entry from the tip's first one to the latest checkpoint, so a later change to the tip cannot
 be left out of its proof.
 
+## 10. Keys
+
+Checkpoints are signed with an AWS KMS key (`alias/tip-ledger-prod`) whose private half never leaves KMS. Its
+public half is `keys/tip-ledger-prod.pem` in this repository and `publicKey` at `GET /tip-ledger`; the two must be
+the same key. The key is never rotated in place: a new key would be published here beside the old one.

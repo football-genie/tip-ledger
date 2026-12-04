@@ -1,57 +1,129 @@
-# Football Genie tip ledger
+# Football Genie tip ledger: check it yourself
 
-Football Genie seals every published tip before kickoff. A salted fingerprint of each tip goes into an
-append-only, hash-chained ledger, and each checkpoint of that ledger is stamped by independent RFC 3161 timestamp
-authorities (FreeTSA, DigiCert, Sectigo) and anchored in Bitcoin through OpenTimestamps. If a tip were edited or
-removed after kickoff, the ledger would show it.
+Since 3 December 2026, every tip [Football Genie](https://www.football-genie.com) publishes is **sealed before
+kickoff**: outside timestamp services stamp it before the match starts, and every later change, withdrawal and
+result is added to a public record. That record cannot be rewritten without the rewrite showing.
 
-This repository holds what you need to check that yourself, without trusting us:
+This repository lets anyone check that record without trusting us. It holds:
 
-| File | |
+| File | What it is |
 |---|---|
-| `SPEC.md` | the format and the rules: what is sealed, how entries chain, when a pick is revealed, how tips are counted |
-| `verify-tip-ledger.mjs` | the verifier: Node 20 or newer, no packages, recomputes every check |
-| `pre-seal-snapshot-2026-12-03.jsonl` | every tip published before the ledger started, as it stood then |
+| `verify-tip-ledger.mjs` | The checker. One file, Node.js 20 or newer, no packages to install. |
+| `SPEC.md` | The rules the checker follows: how entries, seals and the counting rule work. |
+| `keys/tip-ledger-prod.pem` | Our public signing key. The checker refuses a ledger signed with any other key. |
+| `pre-seal/…jsonl` | The 18,002 tips published before sealing started, frozen on 3 December 2026. |
+| `status` branch | The result of the daily check this repository runs (`status/prod.json`). |
 
-## Check the whole ledger
+## What a seal shows, and what it does not
 
+A seal shows **when** a tip was made: the tip, its odds, its stake and its selection existed before kickoff, and any
+later change or withdrawal is on the record. The ledger counts each tip at its last version sealed before kickoff.
+
+It does **not** show that a tip is good or that it wins. It does not show that tips were not also sent somewhere
+else, or that the odds were available at every bookmaker. It is our own record, timestamped by others. Tips
+published before 3 December 2026 were not sealed when they came out; they are frozen as one file (below), so they
+cannot be changed from now on, but nothing proves what they looked like before that day.
+
+## Quick start (about 2 minutes)
+
+You need **Node.js 20+** and **OpenSSL 3+** (it checks the timestamp signatures).
+
+- macOS: `brew install node openssl@3` (OpenSSL is then at `/opt/homebrew/bin/openssl` or `/usr/local/opt/openssl@3/bin/openssl`)
+- Ubuntu / Debian: `sudo apt install nodejs openssl` (check `node --version` is 20 or newer)
+- Windows: use WSL with Ubuntu
+
+```sh
+git clone https://github.com/football-genie/tip-ledger.git
+cd tip-ledger
+node verify-tip-ledger.mjs \
+  --api https://api.football-genie.com/o1-typescript-service \
+  --public-key keys/tip-ledger-prod.pem \
+  --snapshot pre-seal/tip-ledger-snapshot-prod-2026-12-03T21-30-57-062Z.jsonl
 ```
-node verify-tip-ledger.mjs --api https://api.football-genie.com/o1-typescript-service --bitcoin
+
+On Linux add `--ca-bundle /etc/ssl/certs/ca-certificates.crt`. If OpenSSL 3 is not the first `openssl` on your
+PATH, add `--openssl <path to it>`. Add `--bitcoin` to also check the Bitcoin anchors (asks blockstream.info).
+
+The first line of the output is the answer: **`LEDGER OK`** or **`LEDGER FAILED`** with the reasons. Then a
+summary like this:
+
+```json
+{
+  "entries": 71,
+  "tips": 70,
+  "sealedBeforeKickoff": 40,
+  "sealedAfterKickoff": 0,
+  "preSeal": 30,
+  "changedAfterKickoff": 0,
+  "withdrawn": 0,
+  "missingResult": 0
+}
 ```
 
-It needs OpenSSL 3 or newer to check the timestamp signatures (on macOS: `brew install openssl@3`, then add
-`--openssl /opt/homebrew/bin/openssl`). It prints `LEDGER OK` and a summary, or the list of what failed.
+| Field | Meaning |
+|---|---|
+| `sealedBeforeKickoff` | Tips with a version stamped before kickoff. These are the sealed tips. |
+| `sealedAfterKickoff` | Tips whose first stamp came after kickoff. They do not count as sealed. |
+| `notYetStamped` | Tips not yet covered by a timestamp (normally only the last few minutes). |
+| `preSeal` | Tips that appear only with a result (they were published before sealing started). |
+| `changedAfterKickoff` | Tips changed or withdrawn after kickoff. They still count at their last version sealed before kickoff. |
+| `withdrawn` | Tips that were removed (for example a match moved to another day). Withdrawn tips stay on the record. |
+| `resultChanged` | Tips whose result was corrected after it was first settled. |
+| `missingResult` | Sealed tips that still have no result a day after kickoff. |
 
 ## Check one tip
 
+Every tip page on www.football-genie.com/sealed-tips links to a reference like `3f1c…e9a0`. Then:
+
+```sh
+node verify-tip-ledger.mjs --api https://api.football-genie.com/o1-typescript-service \
+  --public-key keys/tip-ledger-prod.pem --tip <reference>
 ```
-node verify-tip-ledger.mjs --api https://api.football-genie.com/o1-typescript-service --tip <tipRef or tip id>
-```
 
-A pick stays hidden until 3 hours after kickoff once it is settled (14 days if it is void or withdrawn), so paid
-tips stay paid. Before that you can still see that it was sealed and when.
+It fetches that tip and every later entry up to the newest seal, so a later change to the tip cannot be left out.
+Before a tip is revealed you see when it was sealed but not the pick. The pick, odds and stake are shown 3 hours
+after kickoff once the tip won or lost, otherwise 14 days after kickoff (so paid tips stay paid until the match is
+over).
 
-## Check the record from before the ledger
+## Check the older tips file
 
-The ledger started on 2026-12-03 at 21:30:57 UTC. Its entry 36 is a fingerprint of all 18,002 tips published
-before then. Check that this file is the one it names:
+The ledger's entry `snapshot` holds the fingerprint (SHA-256) and line count of the pre-seal file. `--snapshot`
+checks the file against it. By hand:
 
-```
-shasum -a 256 pre-seal-snapshot-2026-12-03.jsonl
+```sh
+shasum -a 256 pre-seal/tip-ledger-snapshot-prod-2026-12-03T21-30-57-062Z.jsonl
 # a163acafe23e6063769d01e8bc97f3c65102d946f61eeca20b7e313dc7d9954b
+wc -l pre-seal/tip-ledger-snapshot-prod-2026-12-03T21-30-57-062Z.jsonl
+# 18002
 ```
 
-and compare with the `snapshot.sha256` of entry 36 at
-`https://api.football-genie.com/o1-typescript-service/tip-ledger/entries?from=36&limit=1`.
-These older tips were not sealed when they were published, so we call them the pre-seal record.
+## The daily check
 
-## What it proves, and what it does not
+`.github/workflows/daily-check.yml` runs the checker against the live ledger every day at 06:30 UTC and writes the
+result to `status/prod.json` on the `status` branch. Its log is public under Actions. Football Genie's sealed tips
+page shows the date and result of the latest check from that file.
 
-It proves that each tip since the ledger started existed before kickoff with those odds, that stake and that
-selection, and that it was not changed or deleted afterwards without that showing. It does not prove that the
-odds were on offer at every bookmaker, or anything about tips from before the ledger beyond the snapshot above.
-It is our own record, timestamped by others. Details in `SPEC.md`, section 1.
+## The data
 
-## License
+| Route (base `https://api.football-genie.com/o1-typescript-service`) | |
+|---|---|
+| `GET /tip-ledger` | Public key, newest entry, newest seal |
+| `GET /tip-ledger/entries?from=&limit=` | Every entry, up to 1000 per page (`next` gives the next page) |
+| `GET /tip-ledger/checkpoints?from=&limit=` | Every seal with its timestamps, up to 50 per page |
+| `GET /tip-ledger/tips/{reference}` | Everything needed to check one tip |
+| `GET /tip-ledger/tips/{reference}/summary` | A short readable summary of one tip |
+| `GET /tip-ledger/stats` | Counts since 3 December 2026 and the latest daily check |
 
-MIT. See `LICENSE`.
+All are public, read-only, and allow requests from any website (CORS). Please keep to a few requests per second.
+
+## Found a problem?
+
+Open an issue here, or write to info@football-genie.com. A failed check is a public event: we will explain it on
+the sealed tips page.
+
+## Licence
+
+The checker is under the MIT licence (`LICENSE`). The specification and the data are under Creative Commons
+Attribution 4.0 (`LICENSE-DATA`): use them freely, credit Football Genie.
+
+18+. Football Genie's tips are analysis, not advice. Gambling can be addictive; play responsibly.

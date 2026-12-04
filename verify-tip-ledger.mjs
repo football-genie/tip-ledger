@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Football Genie tip ledger verifier. Standalone: Node 20+, no packages, nothing from our code base.
-// Spec: SPEC.md (https://github.com/football-genie/tip-ledger). It trusts nothing we serve; every check is recomputed here.
+// Spec: docs/tip-ledger.md. It trusts nothing we serve; every check is recomputed here.
 //
 //   node verify-tip-ledger.mjs --api https://api.example/o1-typescript-service          whole ledger
 //   node verify-tip-ledger.mjs --api <base> --tip <tipRef|tipId>                         one tip, with every later
@@ -12,6 +12,10 @@
 //            --freetsa-ca <pem> FreeTSA's root; default the copy pinned below (sha256 A6:37:9E:…:18:AA:BC,
 //                               https://freetsa.org/files/cacert.pem). DigiCert/Sectigo use --ca-bundle
 //                               (default /etc/ssl/cert.pem)
+//            --public-key <pem> pin the ledger's key: fail when the API serves another one, and check every
+//                               checkpoint signature against this file (otherwise the API's key is trusted)
+//            --snapshot <file>  the published pre-seal file: its SHA-256 and line count must equal the ledger's
+//                               snapshot entry (docs/tip-ledger.md §7)
 //            --bitcoin          check OpenTimestamps Bitcoin attestations against blockstream.info
 //            --dump <file>      save what was fetched, for offline re-checks
 //            --json             machine-readable report
@@ -231,8 +235,30 @@ export const verifyLedger = async ({ info, entries, checkpoints }, opts = {}) =>
   }
 
   // 3. Checkpoints: digest, head = hash of the entry at seq (that entry must be served), signature, TSA, OTS.
-  const key = info?.publicKey ? createPublicKey(info.publicKey) : undefined;
+  // A pinned key (--public-key) is the one trusted; the API's must be the same key.
+  const spki = (pem) => createPublicKey(pem).export({ type: "spki", format: "der" }).toString("hex");
+  let key;
+  if (opts.publicKey) {
+    key = createPublicKey(opts.publicKey);
+    if (!info?.publicKey) errors.push("the API serves no public key to compare with the pinned one");
+    else if (spki(info.publicKey) !== spki(opts.publicKey)) errors.push("the API's public key is not the pinned key (--public-key)");
+  } else key = info?.publicKey ? createPublicKey(info.publicKey) : undefined;
   if (!key) errors.push("no public key: checkpoint signatures cannot be checked");
+
+  // The pre-seal record (--snapshot): the published file must be the one the snapshot entry fingerprints.
+  let snapshot;
+  if (opts.snapshot) {
+    const entry = sorted.find((e) => e.kind === "snapshot" && e.snapshot);
+    if (!entry) (opts.partial ? warnings : errors).push("--snapshot: no snapshot entry in the served chain");
+    else {
+      const ok = entry.snapshot.sha256 === opts.snapshot.sha256 && entry.snapshot.count === opts.snapshot.lines;
+      snapshot = { seq: entry.seq, ok, sha256: opts.snapshot.sha256, lines: opts.snapshot.lines };
+      if (!ok)
+        errors.push(
+          `snapshot file does not match entry ${entry.seq}: sha256 ${opts.snapshot.sha256.slice(0, 12)}… / ${opts.snapshot.lines} lines, entry has ${entry.snapshot.sha256.slice(0, 12)}… / ${entry.snapshot.count}`,
+        );
+    }
+  }
   const openssl = opts.openssl === false ? undefined : findOpenssl(opts.openssl);
   if (!openssl) warnings.push("no OpenSSL 3+: TSA signatures not checked, so no TSA time is trusted (pass --openssl)");
   let freetsaCa = opts.freetsaCa;
@@ -383,9 +409,14 @@ export const verifyLedger = async ({ info, entries, checkpoints }, opts = {}) =>
       withdrawn: report.filter((r) => r.withdrawn).length,
       missingResult: report.filter((r) => r.missingResult).length,
     },
+    ...(opts.publicKey ? { publicKeyPinned: true } : {}),
+    ...(snapshot ? { snapshot } : {}),
     tips: report,
   };
 };
+
+/** SHA-256 and line count of the pre-seal file, as the snapshot entry states them (one line per tip, "\n"-terminated). */
+export const snapshotOf = (bytes) => ({ sha256: sha256(bytes), lines: bytes.reduce((n, b) => n + (b === 0x0a ? 1 : 0), 0) });
 
 // ---------- fetching ----------
 const getJson = async (url) => {
@@ -432,7 +463,7 @@ const main = async () => {
     partial = true;
   } else if (api) data = await fetchAll(api);
   else {
-    console.error("usage: verify-tip-ledger.mjs --api <base> [--tip <id>] | --file <dump.json>  [--openssl <path>] [--freetsa-ca <pem>] [--bitcoin] [--dump <file>] [--json]");
+    console.error("usage: verify-tip-ledger.mjs --api <base> [--tip <id>] | --file <dump.json>  [--public-key <pem>] [--snapshot <file>] [--openssl <path>] [--freetsa-ca <pem>] [--bitcoin] [--dump <file>] [--json]");
     process.exit(2);
   }
   if (opt("--dump")) writeFileSync(opt("--dump"), JSON.stringify(data));
@@ -443,6 +474,8 @@ const main = async () => {
     freetsaCa: opt("--freetsa-ca"),
     caBundle: opt("--ca-bundle"),
     bitcoin: args.includes("--bitcoin"),
+    publicKey: opt("--public-key") ? readFileSync(opt("--public-key"), "utf8") : undefined,
+    snapshot: opt("--snapshot") ? snapshotOf(readFileSync(opt("--snapshot"))) : undefined,
   });
   if (tip) result.tips = result.tips.filter((t) => t.tip === tip || t.tipId === tip);
   if (args.includes("--json")) console.log(JSON.stringify(result, null, 2));
