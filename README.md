@@ -28,7 +28,9 @@ cannot be changed from now on, but nothing proves what they looked like before t
 
 You need **Node.js 20+** and **OpenSSL 3+** (it checks the timestamp signatures).
 
-- macOS: `brew install node openssl@3` (OpenSSL is then at `/opt/homebrew/bin/openssl` or `/usr/local/opt/openssl@3/bin/openssl`)
+- macOS: `brew install node openssl@3`. The `openssl` macOS ships is LibreSSL, which can't check these stamps, so pass
+  `--openssl /opt/homebrew/opt/openssl@3/bin/openssl` (Apple Silicon) or `--openssl /usr/local/opt/openssl@3/bin/openssl`
+  (Intel). Any OpenSSL 3 or newer works.
 - Ubuntu / Debian: `sudo apt install nodejs openssl` (check `node --version` is 20 or newer)
 - Windows: use WSL with Ubuntu
 
@@ -73,14 +75,17 @@ summary like this:
 
 ## Check one tip
 
-Every tip page on www.football-genie.com/sealed-tips links to a reference like `3f1c…e9a0`. Then:
+A tip's **reference** is the 64-character code in its page address on www.football-genie.com/sealed-tips (a keyed
+fingerprint of the tip, not its commitment hash). A tip id (a UUID) works too, from the tip's kickoff on: before
+kickoff only the reference answers, so the id can't be used to find a paid tip early. Then:
 
 ```sh
 node verify-tip-ledger.mjs --api https://api.football-genie.com/o1-typescript-service \
   --public-key keys/tip-ledger-prod.pem --tip <reference>
 ```
 
-It fetches that tip and every later entry up to the newest seal, so a later change to the tip cannot be left out.
+The output starts with the whole record's check and summary, then that tip's own status. It fetches that tip and
+every later entry up to the newest seal, so a later change to the tip cannot be left out.
 Before a tip is revealed you see when it was sealed but not the pick. The pick, odds and stake are shown 3 hours
 after kickoff once the tip won or lost, otherwise 14 days after kickoff (so paid tips stay paid until the match is
 over).
@@ -100,7 +105,8 @@ wc -l pre-seal/tip-ledger-snapshot-prod-2026-12-03T21-30-57-062Z.jsonl
 ## The daily check
 
 `.github/workflows/daily-check.yml` runs the checker against the live ledger every day at 06:30 UTC and writes the
-result to `status/prod.json` on the `status` branch. Its log is public under Actions. Football Genie's sealed tips
+result to `status/prod.json` on the `status` branch (`git fetch origin status`, or open
+https://raw.githubusercontent.com/football-genie/tip-ledger/status/status/prod.json). Its log is public under Actions. Football Genie's sealed tips
 page shows the date and result of the latest check from that file.
 
 ## The data
