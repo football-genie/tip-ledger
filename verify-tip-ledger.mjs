@@ -17,6 +17,7 @@
 //            --snapshot <file>  the published pre-seal file: its SHA-256 and line count must equal the ledger's
 //                               snapshot entry (docs/tip-ledger.md §7)
 //            --bitcoin          check OpenTimestamps Bitcoin attestations against blockstream.info
+//                               (with --tip, also each version's own .ots, spec §5a)
 //            --dump <file>      save what was fetched, for offline re-checks
 //            --json             machine-readable report
 import { createHash, createPublicKey, verify as verifySig } from "node:crypto";
@@ -418,6 +419,42 @@ export const verifyLedger = async ({ info, entries, checkpoints }, opts = {}) =>
 /** SHA-256 and line count of the pre-seal file, as the snapshot entry states them (one line per tip, "\n"-terminated). */
 export const snapshotOf = (bytes) => ({ sha256: sha256(bytes), lines: bytes.reduce((n, b) => n + (b === 0x0a ? 1 : 0), 0) });
 
+// ---------- per-tip OpenTimestamps (spec §5a) ----------
+/**
+ * Each version (publish / revise entry) of one tip may have its own .ots of its commitment. Checks that each served
+ * proof is of that commitment and, with `bitcoin`, that its Bitcoin attestations match the blocks. A version without
+ * one (recorded before per-tip stamping started) is listed as "none", not an error.
+ */
+export const checkTipStamps = async (api, tip, entries, { bitcoin = false, fetchImpl = fetch } = {}) => {
+  const errors = [];
+  const stamps = [];
+  for (const e of entries.filter((x) => x.commitment)) {
+    const res = await fetchImpl(`${api}/tip-ledger/tips/${encodeURIComponent(tip)}/ots?seq=${e.seq}&nocache=${Date.now()}`, {
+      headers: { Accept: "application/octet-stream" },
+      cache: "no-store",
+    });
+    if (res.status === 404) { stamps.push({ seq: e.seq, status: "none" }); continue; }
+    if (!res.ok) { errors.push(`seq ${e.seq}: .ots HTTP ${res.status}`); continue; }
+    try {
+      const ots = otsAttestations(Buffer.from(await res.arrayBuffer()));
+      if (ots.digest !== e.commitment) { errors.push(`seq ${e.seq}: .ots is for another digest than the commitment`); continue; }
+      const blocks = ots.attestations.filter((a) => a.kind === "bitcoin").sort((a, b) => a.height - b.height);
+      const stamp = { seq: e.seq, status: blocks.length ? "anchored" : "pending" };
+      if (blocks.length && bitcoin) {
+        const a = blocks[0];
+        const hash = await (await fetchImpl(`https://blockstream.info/api/block-height/${a.height}`)).text();
+        const block = await (await fetchImpl(`https://blockstream.info/api/block/${hash}`)).json();
+        if (block.merkle_root !== a.merkleRoot) errors.push(`seq ${e.seq}: Bitcoin block ${a.height} does not match its .ots`);
+        else Object.assign(stamp, { height: a.height, blockTime: new Date(block.timestamp * 1000).toISOString() });
+      } else if (blocks.length) stamp.height = blocks[0].height;
+      stamps.push(stamp);
+    } catch (err) {
+      errors.push(`seq ${e.seq}: .ots unreadable (${err.message})`);
+    }
+  }
+  return { errors, stamps };
+};
+
 // ---------- fetching ----------
 const getJson = async (url) => {
   // Bypass shared caches: the routes are cached separately, and a stale page next to a fresh one looks like tampering.
@@ -453,11 +490,12 @@ const main = async () => {
   const tip = opt("--tip");
   let data;
   let partial = false;
+  let proof;
   if (opt("--file")) data = JSON.parse(readFileSync(opt("--file"), "utf8"));
   else if (api && tip) {
     // The proof only says where the tip starts: everything from there to the latest checkpoint is fetched and
     // checked, so a later change or withdrawal of this tip cannot be left out.
-    const proof = await getJson(`${api}/tip-ledger/tips/${encodeURIComponent(tip)}`);
+    proof = await getJson(`${api}/tip-ledger/tips/${encodeURIComponent(tip)}`);
     const firstSeq = Math.min(...proof.entries.map((e) => e.seq));
     data = await fetchAll(api, firstSeq);
     partial = true;
@@ -478,6 +516,12 @@ const main = async () => {
     snapshot: opt("--snapshot") ? snapshotOf(readFileSync(opt("--snapshot"))) : undefined,
   });
   if (tip) result.tips = result.tips.filter((t) => t.tip === tip || t.tipId === tip);
+  if (proof) {
+    const own = await checkTipStamps(api, tip, proof.entries, { bitcoin: args.includes("--bitcoin") });
+    result.errors.push(...own.errors);
+    if (own.errors.length) result.ok = false;
+    for (const t of result.tips) t.bitcoinStamps = own.stamps;
+  }
   if (args.includes("--json")) console.log(JSON.stringify(result, null, 2));
   else {
     console.log(result.ok ? "LEDGER OK" : "LEDGER FAILED");

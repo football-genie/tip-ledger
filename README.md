@@ -85,7 +85,12 @@ node verify-tip-ledger.mjs --api https://api.football-genie.com/o1-typescript-se
 ```
 
 The output starts with the whole record's check and summary, then that tip's own status. It fetches that tip and
-every later entry up to the newest seal, so a later change to the tip cannot be left out.
+every later entry up to the newest seal, so a later change to the tip cannot be left out. For tips published from
+4 December 2026 it also checks the tip's own Bitcoin stamp (add `--bitcoin` to check the block too).
+
+**Without our checker:** once a tip is revealed, download its file (`/file`) and its stamp (`/ots`) and drop both on
+[opentimestamps.org](https://opentimestamps.org). Their site works out the file's fingerprint itself and finds it in
+Bitcoin; nothing of ours runs. A fresh stamp says "pending" for a few hours, until it is in a block.
 Before a tip is revealed you see when it was sealed but not the pick. The pick, odds and stake are shown 3 hours
 after kickoff once the tip won or lost, otherwise 14 days after kickoff (so paid tips stay paid until the match is
 over).
@@ -118,6 +123,8 @@ page shows the date and result of the latest check from that file.
 | `GET /tip-ledger/checkpoints?from=&limit=` | Every seal with its timestamps, up to 50 per page |
 | `GET /tip-ledger/tips/{reference}` | Everything needed to check one tip |
 | `GET /tip-ledger/tips/{reference}/summary` | A short readable summary of one tip |
+| `GET /tip-ledger/tips/{reference}/ots` | The tip's own Bitcoin stamp (`.ots`, OpenTimestamps), for tips published from 4 December 2026. Send `Accept: application/octet-stream` |
+| `GET /tip-ledger/tips/{reference}/file` | The tip file that stamp covers, once the pick is revealed |
 | `GET /tip-ledger/stats` | Counts since 3 December 2026 and the latest daily check |
 
 All are public, read-only, and allow requests from any website (CORS). Please keep to a few requests per second.

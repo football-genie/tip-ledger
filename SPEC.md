@@ -109,7 +109,9 @@ digest     = SHA-256(canonical(checkpoint))
   `openssl ts -verify -digest <digest> -in reply.tsr -CAfile <root>` (OpenSSL 3+). Roots: DigiCert and Sectigo
   chain to roots in the usual system bundle; FreeTSA to https://freetsa.org/files/cacert.pem.
 - `ots`: an OpenTimestamps proof (`.ots`) of `digest`: pending for a few hours, then upgraded to a Bitcoin block.
-  Check with `ots verify` or by dropping it on opentimestamps.org (the "file" is the 32-byte digest).
+  Check with `ots verify` or by dropping it on opentimestamps.org: the stamped "file" is the canonical checkpoint
+  JSON (`canonical(checkpoint)`, whose SHA-256 is `digest`), not the 32-byte digest. Without the file, a link
+  `https://opentimestamps.org/?digest=<digest>&algorithm=SHA256&ots=<hex of the .ots>` checks it.
 - A checkpoint is written seconds after a change, or within 5 minutes when changes come in a burst (the stream
   handler seals at most once a minute; the schedule seals what it left).
 
@@ -117,6 +119,21 @@ An entry is **sealed at** the earliest TSA time (signature checked) of the first
 `checkpoint.seq >= entry.seq` that has one; any later head commits to every earlier entry. Bitcoin block time
 counts only when no TSA stamp checks out (it is good to about two hours). A TSA time whose signature was not
 checked is not trusted.
+
+## 5a. Per-tip Bitcoin stamps
+
+Since 4 December 2026 each new `publish` / `revise` entry's `commitment` is also stamped on its own with the public
+OpenTimestamps calendars, a few minutes after it is recorded. `commitment = SHA-256(domain \n salt \n record)`, so
+the stamped file is the **tip file**: `football-genie/tip-ledger/v1/commitment`, a newline, the salt, a newline and the
+canonical record, as UTF-8 (no trailing newline). After the reveal (§4) anyone can drop the tip file and its `.ots` on
+opentimestamps.org, which hashes the file itself; before it, `?digest=<commitment>&algorithm=SHA256&ots=<hex>` checks
+the stamp without the pick.
+
+- The stamp lives beside the entry, outside its hashed body: the chain is unchanged, and entries recorded earlier have
+  none (a stamp made later would only show "later"; entries are never stamped afterwards).
+- The proof is pending for a few hours, then upgraded to a Bitcoin block (block time: 20 minutes to a few hours after
+  the entry). The TSA seal of §5 stays what dates an entry; the Bitcoin stamp is a second, independent record.
+- A stamp's digest must equal the entry's `commitment`; the Bitcoin attestation's merkle root must equal the block's.
 
 ## 6. Counting rule
 
@@ -165,7 +182,9 @@ tips may still be replaced, which shows as `withdraw` and new `publish` entries.
 | `GET /tip-ledger/entries?from=&limit=` | entries (≤ 1000 per page, `next` for the next page) |
 | `GET /tip-ledger/checkpoints?from=&limit=` | checkpoints with TSA replies and `.ots` (≤ 50 per page) |
 | `GET /tip-ledger/tips/{tip}` | one tip by `tipRef` (or by tip id once it may be revealed: before that a tip id answers 404, so ids cannot be probed): entries, covering checkpoints, the chain between, our verdict, `complete` |
-| `GET /tip-ledger/tips/{tip}/summary` | the same tip at a glance, without the chain: status, seal times, hours before kickoff, who stamped it, Bitcoin, changes, result, `revealAt`, and `revealed` (the counting version's pick) once §4 allows; a v1 tip id answers 404 before kickoff |
+| `GET /tip-ledger/tips/{tip}/summary` | the same tip at a glance, without the chain: status, seal times, hours before kickoff, who stamped it, Bitcoin, `bitcoinStamp` (the shown version's per-tip stamp, §5a: `status` pending/anchored, `digest`, `block` {height, hash, time}, `ots` base64, `otsPath`, `filePath`; null before per-tip stamping), changes, result, `revealAt`, and `revealed` (the counting version's pick) once §4 allows; a v1 tip id answers 404 before kickoff |
+| `GET /tip-ledger/tips/{tip}/ots?seq=` | the `.ots` of one version's commitment (§5a; default the version the summary shows), `application/octet-stream`, sent only to a request with `Accept: application/octet-stream`; 404 for versions without a per-tip stamp. Public before the reveal (it holds only the commitment) |
+| `GET /tip-ledger/tips/{tip}/file?seq=` | the tip file of one version (§5a), `text/plain`, once the tip is revealed (§4); 404 before. SHA-256 of it = the commitment = the `.ots` digest |
 | `GET /tip-ledger/fixtures?day=YYYY-MM-DD` | sealed tips by UTC kickoff day (2026-12-03 to today + 3): fixture, kickoff, teams, and each tip's ref and first seal time; never a pick; v1 tips only after kickoff |
 | `GET /tip-ledger/stats` | head, newest stamp, the pre-seal record (snapshot entry), and `check`: the counts of the latest public daily check (its status file), null until there is one |
 
@@ -186,7 +205,8 @@ node verify-tip-ledger.mjs --api https://<api>/o1-typescript-service --public-ke
 trusted). `--snapshot` checks the published pre-seal file against the snapshot entry (SHA-256 and line count).
 
 `--tip` fetches every entry from the tip's first one to the latest checkpoint, so a later change to the tip cannot
-be left out of its proof.
+be left out of its proof. It also fetches each version's per-tip `.ots` (§5a) and checks it is of that commitment
+(with `--bitcoin`, against the block).
 
 ## 10. Keys
 
