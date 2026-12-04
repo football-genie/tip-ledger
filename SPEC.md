@@ -17,8 +17,9 @@ For every tip published since the ledger started:
   sequence; every checkpoint signs and stamps the head. Removing a losing tip, or changing it after kickoff, leaves
   a `withdraw` / `revise` entry, and the tip still counts at its last version sealed before kickoff.
 
-Tips already published when the ledger started were sealed then (`source: backfill`): their state before that
-moment is not covered.
+Tips already published when the ledger started, with kickoff still ahead, were sealed then (`source: backfill`):
+their state before that moment is not covered. That was a one-time start (§7). From then on a tip is sealed only
+when it is published: no tip is ever sealed later by a backfill.
 
 The time window it cannot close: entries after the newest TSA-stamped checkpoint (normally minutes) could be
 rewritten by someone with admin rights over the AWS account, who can also use the signing key. Everything under a
@@ -139,11 +140,11 @@ id, so a moved match is a new tip and the old one is withdrawn.
 
 ## 7. Start of the ledger
 
-`scripts/tip-ledger-seal-existing.ts` runs once per stage: it seals tips whose kickoff is still ahead
-(`publish`, `source: backfill`) and writes one `snapshot` entry for everything older: `count`, `cutoff` and
+A one-time script, run on 3 December 2026 when the ledger started, sealed tips whose kickoff was still ahead
+(`publish`, `source: backfill`) and wrote one `snapshot` entry for everything older: `count`, `cutoff` and
 `sha256` of a file with one canonical line per tip (sealed fields + `result`; a legacy row without odds as
-`{id, start_date, unsealable: true, item_sha256}`), sorted, newline-terminated. The file is kept in the stage's
-private exports bucket under `tip-ledger/`; publishing it later lets anyone check that the pre-seal record was not changed after the cutoff.
+`{id, start_date, unsealable: true, item_sha256}`), sorted, newline-terminated. The prod file is in this
+repository under `pre-seal/`, so anyone can check that the pre-seal record was not changed after the cutoff.
 That older record was not sealed at publication and must be labelled "pre-seal".
 
 ## 8. What the ledger records
