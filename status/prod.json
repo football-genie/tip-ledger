@@ -1,0 +1,28 @@
+{
+  "checkedAt": "2026-12-04T16:02:52.845Z",
+  "ok": true,
+  "errors": 0,
+  "warnings": 0,
+  "firstErrors": [],
+  "head": {
+    "seq": 71
+  },
+  "summary": {
+    "entries": 71,
+    "checkpoints": 27,
+    "tsaVerifiedCheckpoints": 27,
+    "revealed": 0,
+    "tips": 70,
+    "sealedBeforeKickoff": 40,
+    "sealedAfterKickoff": 0,
+    "notYetStamped": 0,
+    "preSeal": 30,
+    "backfilled": 0,
+    "changedAfterKickoff": 0,
+    "resultChanged": 0,
+    "reconciled": 0,
+    "withdrawn": 0,
+    "missingResult": 0
+  },
+  "runUrl": "https://github.com/football-genie/tip-ledger/actions/runs/47371501000"
+}
