@@ -1,8 +1,8 @@
 # Football Genie tip ledger: check it yourself
 
-Since 3 December 2026, every tip [Football Genie](https://www.football-genie.com) publishes is **sealed before
-kickoff**: outside timestamp services stamp it before the match starts, and every later change, withdrawal and
-result is added to a public record. That record cannot be rewritten without the rewrite showing.
+Since 3 December 2026, every tip [Football Genie](https://www.football-genie.com) publishes is **sealed** as it
+goes out: outside timestamp services stamp it, each tip's record shows whether that happened before kickoff, and
+every later change, withdrawal and result is added to the same public record. That record cannot be rewritten without the rewrite showing.
 
 This repository lets anyone check that record without trusting us. It holds:
 
