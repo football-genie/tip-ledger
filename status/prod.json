@@ -1,30 +1,19 @@
 {
-  "checkedAt": "2026-12-07T20:06:17.244Z",
-  "ok": false,
-  "errors": 15,
+  "checkedAt": "2026-12-08T18:58:48.318Z",
+  "ok": true,
+  "errors": 0,
   "warnings": 0,
-  "firstErrors": [
-    "checkpoint 79: .ots unreadable (Unexpected token '<', \"<h1>Blocks\"... is not valid JSON)",
-    "checkpoint 81: .ots unreadable (Unexpected token '<', \"<h1>Blocks\"... is not valid JSON)",
-    "checkpoint 86: .ots unreadable (Unexpected token 'e', \"endpoint d\"... is not valid JSON)",
-    "checkpoint 123: .ots unreadable (Unexpected token '<', \"<h1>Blocks\"... is not valid JSON)",
-    "checkpoint 138: .ots unreadable (Unexpected token '<', \"<h1>Blocks\"... is not valid JSON)",
-    "checkpoint 141: .ots unreadable (Unexpected token '<', \"<h1>Blocks\"... is not valid JSON)",
-    "checkpoint 142: .ots unreadable (Unexpected token 'e', \"endpoint d\"... is not valid JSON)",
-    "checkpoint 147: .ots unreadable (Unexpected token '<', \"<h1>Blocks\"... is not valid JSON)",
-    "checkpoint 148: .ots unreadable (Unexpected token '<', \"<h1>Blocks\"... is not valid JSON)",
-    "checkpoint 149: .ots unreadable (Unexpected token 'e', \"endpoint d\"... is not valid JSON)"
-  ],
+  "firstErrors": [],
   "head": {
-    "seq": 174
+    "seq": 197
   },
   "summary": {
-    "entries": 174,
-    "checkpoints": 105,
-    "tsaVerifiedCheckpoints": 105,
-    "revealed": 63,
-    "tips": 108,
-    "sealedBeforeKickoff": 78,
+    "entries": 197,
+    "checkpoints": 115,
+    "tsaVerifiedCheckpoints": 115,
+    "revealed": 67,
+    "tips": 129,
+    "sealedBeforeKickoff": 99,
     "sealedAfterKickoff": 0,
     "notYetStamped": 0,
     "preSeal": 30,
@@ -35,5 +24,5 @@
     "withdrawn": 0,
     "missingResult": 0
   },
-  "runUrl": "https://github.com/football-genie/tip-ledger/actions/runs/47907357751"
+  "runUrl": "https://github.com/football-genie/tip-ledger/actions/runs/48136445395"
 }
