@@ -1,7 +1,7 @@
 {
-  "checkedAt": "2026-12-13T22:08:22.040Z",
+  "checkedAt": "2026-12-15T02:32:09.551Z",
   "ok": false,
-  "errors": 52,
+  "errors": 78,
   "warnings": 0,
   "firstErrors": [
     "checkpoint 322: Bitcoin block 979878 does not match",
@@ -16,13 +16,13 @@
     "checkpoint 326: Bitcoin block 979954 does not match"
   ],
   "head": {
-    "seq": 357
+    "seq": 363
   },
   "summary": {
-    "entries": 357,
-    "checkpoints": 238,
-    "tsaVerifiedCheckpoints": 238,
-    "revealed": 155,
+    "entries": 363,
+    "checkpoints": 244,
+    "tsaVerifiedCheckpoints": 244,
+    "revealed": 165,
     "tips": 196,
     "sealedBeforeKickoff": 166,
     "sealedAfterKickoff": 0,
@@ -35,5 +35,5 @@
     "withdrawn": 0,
     "missingResult": 0
   },
-  "runUrl": "https://github.com/football-genie/tip-ledger/actions/runs/49170357191"
+  "runUrl": "https://github.com/football-genie/tip-ledger/actions/runs/49447317275"
 }
