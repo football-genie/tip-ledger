@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-15T02:32:09.551Z",
+  "checkedAt": "2026-12-16T02:35:51.389Z",
   "ok": false,
   "errors": 78,
   "warnings": 0,
@@ -35,5 +35,5 @@
     "withdrawn": 0,
     "missingResult": 0
   },
-  "runUrl": "https://github.com/football-genie/tip-ledger/actions/runs/49447317275"
+  "runUrl": "https://github.com/football-genie/tip-ledger/actions/runs/49702697308"
 }
