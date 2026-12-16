@@ -1,7 +1,7 @@
 {
-  "checkedAt": "2026-12-16T02:35:51.389Z",
+  "checkedAt": "2026-12-16T17:30:47.150Z",
   "ok": false,
-  "errors": 78,
+  "errors": 77,
   "warnings": 0,
   "firstErrors": [
     "checkpoint 322: Bitcoin block 979878 does not match",
@@ -35,5 +35,5 @@
     "withdrawn": 0,
     "missingResult": 0
   },
-  "runUrl": "https://github.com/football-genie/tip-ledger/actions/runs/49702697308"
+  "runUrl": "https://github.com/football-genie/tip-ledger/actions/runs/49859821699"
 }
