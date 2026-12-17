@@ -1,30 +1,30 @@
 {
-  "checkedAt": "2026-12-16T17:30:47.150Z",
+  "checkedAt": "2026-12-17T13:40:20.826Z",
   "ok": false,
-  "errors": 77,
+  "errors": 169,
   "warnings": 0,
   "firstErrors": [
-    "checkpoint 322: Bitcoin block 979878 does not match",
-    "checkpoint 322: Bitcoin block 979878 does not match",
-    "checkpoint 323: Bitcoin block 979928 does not match",
-    "checkpoint 323: Bitcoin block 979928 does not match",
-    "checkpoint 324: Bitcoin block 979928 does not match",
-    "checkpoint 324: Bitcoin block 979928 does not match",
-    "checkpoint 325: Bitcoin block 979950 does not match",
-    "checkpoint 325: Bitcoin block 979950 does not match",
-    "checkpoint 326: Bitcoin block 979954 does not match",
-    "checkpoint 326: Bitcoin block 979954 does not match"
+    "checkpoint 67: .ots unreadable (Unexpected token 'e', \"endpoint d\"... is not valid JSON)",
+    "checkpoint 82: .ots unreadable (Unexpected token 'e', \"endpoint d\"... is not valid JSON)",
+    "checkpoint 83: .ots unreadable (Unexpected token '<', \"<h1>Blocks\"... is not valid JSON)",
+    "checkpoint 85: .ots unreadable (Unexpected token '<', \"<h1>Blocks\"... is not valid JSON)",
+    "checkpoint 86: .ots unreadable (Unexpected token '<', \"<h1>Blocks\"... is not valid JSON)",
+    "checkpoint 89: .ots unreadable (Unexpected token 'e', \"endpoint d\"... is not valid JSON)",
+    "checkpoint 96: .ots unreadable (Unexpected token '<', \"<h1>Blocks\"... is not valid JSON)",
+    "checkpoint 97: .ots unreadable (Unexpected token '<', \"<h1>Blocks\"... is not valid JSON)",
+    "checkpoint 98: .ots unreadable (Unexpected token '<', \"<h1>Blocks\"... is not valid JSON)",
+    "checkpoint 101: .ots unreadable (Unexpected token '<', \"<h1>Blocks\"... is not valid JSON)"
   ],
   "head": {
-    "seq": 363
+    "seq": 368
   },
   "summary": {
-    "entries": 363,
-    "checkpoints": 244,
-    "tsaVerifiedCheckpoints": 244,
+    "entries": 368,
+    "checkpoints": 248,
+    "tsaVerifiedCheckpoints": 248,
     "revealed": 165,
-    "tips": 196,
-    "sealedBeforeKickoff": 166,
+    "tips": 201,
+    "sealedBeforeKickoff": 171,
     "sealedAfterKickoff": 0,
     "notYetStamped": 0,
     "preSeal": 30,
@@ -35,5 +35,5 @@
     "withdrawn": 0,
     "missingResult": 0
   },
-  "runUrl": "https://github.com/football-genie/tip-ledger/actions/runs/49859821699"
+  "runUrl": "https://github.com/football-genie/tip-ledger/actions/runs/50066204063"
 }
